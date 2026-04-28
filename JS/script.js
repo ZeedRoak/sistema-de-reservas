@@ -1,9 +1,10 @@
-let reservas = [];
+let reservas = {}; 
+let selectedDate = null;
 
 // =====================
 // MOSTRAR TURNOS
 // =====================
-function mostrarTurnos(turnos){
+function mostrarTurnos(turnos) {
     const contenedor = document.getElementById("turnos-container");
     contenedor.innerHTML = "";
 
@@ -17,30 +18,47 @@ function mostrarTurnos(turnos){
         texto.textContent = turno.hora;
 
         const boton = document.createElement("button");
-        boton.textContent = "Reservar";
+
+        const yaReservado =
+            selectedDate &&
+            reservas[selectedDate]?.includes(turno.hora);
+
+        boton.textContent = yaReservado ? "Ocupado" : "Reservar";
+        boton.disabled = yaReservado;
+
+        if (yaReservado) {
+            div.style.opacity = "0.5";
+        }
 
         boton.addEventListener("click", () => {
 
-            const yaReservado = reservas.some(r => r.hora === turno.hora);
-
-            if (yaReservado) {
+            if (!selectedDate) {
                 Swal.fire({
-                    icon: 'error',
-                    title: 'Turno duplicado',
-                    text: 'Ese turno ya está reservado'
+                    icon: "warning",
+                    title: "Seleccioná una fecha primero"
                 });
                 return;
             }
 
-            reservas.push(turno);
+            if (!reservas[selectedDate]) {
+                reservas[selectedDate] = [];
+            }
+
+            const yaReservado =
+                reservas[selectedDate].includes(turno.hora);
+
+            if (yaReservado) return;
+
+            reservas[selectedDate].push(turno.hora);
 
             Swal.fire({
-                icon: 'success',
-                title: 'Reserva confirmada',
-                text: `Turno ${turno.hora} reservado correctamente`
+                icon: "success",
+                title: "Reserva confirmada",
+                text: `Turno ${turno.hora} reservado para ${selectedDate}`
             });
 
             actualizarReservas();
+            mostrarTurnos(turnos);
         });
 
         div.appendChild(texto);
@@ -52,42 +70,66 @@ function mostrarTurnos(turnos){
 // =====================
 // ACTUALIZAR RESERVAS
 // =====================
-function actualizarReservas(){
+function actualizarReservas() {
     const lista = document.getElementById("reservas-lista");
     const contador = document.getElementById("contador");
 
     lista.innerHTML = "";
 
-    reservas.forEach((r, index) => {
+    if (!selectedDate || !reservas[selectedDate]) {
+        contador.textContent = "Reservas: 0";
+        return;
+    }
+
+    reservas[selectedDate].forEach((hora, index) => {
         const li = document.createElement("li");
-        li.textContent = `Turno: ${r.hora}`;
+        li.textContent = `Fecha ${selectedDate} - ${hora}`;
 
         const btnEliminar = document.createElement("button");
         btnEliminar.textContent = "X";
 
         btnEliminar.addEventListener("click", () => {
-
-            reservas.splice(index, 1);
+            reservas[selectedDate].splice(index, 1);
 
             Swal.fire({
-                icon: 'info',
-                title: 'Reserva eliminada',
-                text: `Turno ${r.hora} eliminado`
+                icon: "info",
+                title: "Reserva eliminada"
             });
 
             actualizarReservas();
+            mostrarTurnos(turnosGlobal);
         });
 
         li.appendChild(btnEliminar);
         lista.appendChild(li);
     });
 
-    contador.textContent = `Reservas: ${reservas.length}`;
+    contador.textContent =
+        `Reservas: ${reservas[selectedDate]?.length || 0}`;
 }
+
+// =====================
+// PIKADAY
+// =====================
+const picker = new Pikaday({
+    field: document.getElementById("datepicker"),
+    format: "DD/MM/YYYY",
+    onSelect: function (date) {
+        selectedDate = date.toISOString().split("T")[0];
+
+        actualizarReservas();
+        mostrarTurnos(turnosGlobal);
+    }
+});
 
 // =====================
 // FETCH
 // =====================
+let turnosGlobal = [];
+
 fetch("data.json")
-  .then(res => res.json())
-  .then(data => mostrarTurnos(data));
+    .then(res => res.json())
+    .then(data => {
+        turnosGlobal = data;
+        mostrarTurnos(turnosGlobal);
+    });
